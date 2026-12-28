@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <sys/wait.h>
 #include <sys/mount.h>
+#include <sys/syscall.h>
 
 int main() {
     // Give this process its own hostname, process IDs, and mounts
@@ -34,6 +35,31 @@ int main() {
         return 1;
     }
 
+    // Make the Alpine folder our new root filesystem
+    const char* root = "/home/ubuntu/rootfs";
+    if (mount(root, root, nullptr, MS_BIND | MS_REC, nullptr) == -1) {
+        perror("bind root");
+        return 1;
+    }
+    if (chdir(root) == -1) {
+        perror("chdir root");
+        return 1;
+    }
+    if (syscall(SYS_pivot_root, ".", ".") == -1) {
+        perror("pivot_root");
+        return 1;
+    }
+
+    // Let go of the VM's old filesystem
+    if (umount2(".", MNT_DETACH) == -1) {
+        perror ("umount old root");
+        return 1;
+    }
+    if (chdir("/") == -1) {
+        perror("chdir /");
+        return 1;
+    }
+
    // Mount a fresh /proc that only sees our processes
     if (mount("proc", "/proc", "proc", 0, nullptr) == -1) {
         perror("mount proc");
@@ -41,7 +67,7 @@ int main() {
     }
 
     // Replace this program with a shell
-    execlp("bash", "bash", nullptr);
+    execlp("/bin/sh", "sh", nullptr);
     perror("execlp");
     return 1;
 }
