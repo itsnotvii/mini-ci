@@ -5,7 +5,13 @@
 #include <sys/mount.h>
 #include <sys/syscall.h>
 
-int main() {
+int main(int argc, char* argv[]) {
+
+    if (argc < 2) {
+        fprintf(stderr, "usage: %s <command> [args...]\n", argv[0]);
+        return 1;
+    }
+    
     // Give this process its own hostname, process IDs, and mounts
     if (unshare(CLONE_NEWUTS | CLONE_NEWPID | CLONE_NEWNS) == -1) {
         perror("unshare");
@@ -17,10 +23,17 @@ int main() {
         perror("fork");
         return 1;
     }
+    
     if (pid > 0) {
-        // Parent: wait for the container to finish
-        waitpid(pid, nullptr, 0);
-        return 0;
+        // Parent: wait, then exit with the same code as the command
+        int status = 0;
+        if (waitpid(pid, &status, 0) == -1) {
+            perror("waitpid");
+            return 1;
+        }
+        if (WIFEXITED(status)) return WEXITSTATUS(status);
+        if (WIFSIGNALED(status)) return 128 + WTERMSIG(status);
+        return 1;
     }
 
     // Everything below here runs in the child
@@ -67,7 +80,7 @@ int main() {
     }
 
     // Replace this program with a shell
-    execlp("/bin/sh", "sh", nullptr);
-    perror("execlp");
-    return 1;
+    execvp(argv[1], &argv[1]);
+    perror("execvp");
+    return 127;
 }
