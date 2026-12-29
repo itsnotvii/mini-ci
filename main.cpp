@@ -72,7 +72,7 @@ int main(int argc, char* argv[]) {
 
     // Join the cgroup ("0" means "me") while /sys is still visible
     if (!write_file(cg + "/cgroup.procs", "0")) return 1;
-    
+
     // Give only the child its own mounts
     if (unshare(CLONE_NEWNS) == -1) {
         perror("unshare mounts");
@@ -92,10 +92,22 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    // Make the Alpine folder our new root filesystem
-    const char* root = "/home/ubuntu/rootfs";
-    if (mount(root, root, nullptr, MS_BIND | MS_REC, nullptr) == -1) {
-        perror("bind root");
+    // Put a throwaway writable layer, kept in memory, on top of Alpine
+    if (mount("tmpfs", "/mnt", "tmpfs", 0, nullptr) == -1) {
+        perror("mount tmpfs");
+        return 1;
+    }
+    if (mkdir("/mnt/upper", 0755) == -1 ||
+        mkdir("/mnt/work", 0755) == -1 ||
+        mkdir("/mnt/root", 0755) == -1) {
+        perror("mkdir overlay");
+        return 1;
+    }
+    const char* layers =
+        "lowerdir=/home/ubuntu/rootfs,upperdir=/mnt/upper,workdir=/mnt/work";
+    const char* root = "/mnt/root";
+    if (mount("overlay", root, "overlay", 0, layers) == -1) {
+        perror("mount overlay");
         return 1;
     }
     if (chdir(root) == -1) {
