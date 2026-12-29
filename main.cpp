@@ -4,6 +4,22 @@
 #include <sys/wait.h>
 #include <sys/mount.h>
 #include <sys/syscall.h>
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <string>
+
+// Write a value into one of the kernel's cgroup files
+bool write_file(const std::string& path, const std::string& value) {
+    int fd = open(path.c_str(), O_WRONLY);
+    if (fd == -1) {
+        perror(path.c_str());
+        return false;
+    }
+    bool ok = write(fd, value.c_str(), value.size()) == (ssize_t)value.size();
+    if (!ok) perror(path.c_str());
+    close(fd);
+    return ok;
+}
 
 int main(int argc, char* argv[]) {
 
@@ -13,9 +29,26 @@ int main(int argc, char* argv[]) {
     }
     
     // Give this process its own hostname, process IDs, and mounts
-    if (unshare(CLONE_NEWUTS | CLONE_NEWPID | CLONE_NEWNS) == -1) {
+    if (unshare(CLONE_NEWUTS | CLONE_NEWPID) == -1) {
         perror("unshare");
         return 1;
+    }
+
+    // Create a cgroup: a folder whose files hold this container's limits
+    const std::string base = "/sys/fs/cgroup";
+    const std::string cg = base + "/mini-" + std::to_string(getpid());
+    if (!write_file(base + "/cgroup.subtree_control", "+cpu +memory +pids"))
+    return 1;
+    if (mkdir(cg.c_str(), 0755) == -1) {
+        perror("mkdir cgroup");
+        return 1;
+    }
+    if (!write_file(cg + "/memory.max", "128M") || 
+        !write_file(cg + "/cpu.max", "50000 100000") ||
+        !write_file(cg + "/pids.max", "64")) {
+        rmdir(cg.c_str());
+        return 1;
+    
     }
 
     pid_t pid = fork();
@@ -23,7 +56,7 @@ int main(int argc, char* argv[]) {
         perror("fork");
         return 1;
     }
-    
+
     if (pid > 0) {
         // Parent: wait, then exit with the same code as the command
         int status = 0;
@@ -31,10 +64,21 @@ int main(int argc, char* argv[]) {
             perror("waitpid");
             return 1;
         }
+        if (rmdir(cg.c_str()) == -1) perror("rmdir cgroup");
         if (WIFEXITED(status)) return WEXITSTATUS(status);
         if (WIFSIGNALED(status)) return 128 + WTERMSIG(status);
         return 1;
     }
+
+    // Join the cgroup ("0" means "me") while /sys is still visible
+    if (!write_file(cg + "/cgroup.procs", "0")) return 1;
+    
+    // Give only the child its own mounts
+    if (unshare(CLONE_NEWNS) == -1) {
+        perror("unshare mounts");
+        return 1;
+    }
+    
 
     // Everything below here runs in the child
     if (sethostname("container", 9) == -1) {
