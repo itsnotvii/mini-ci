@@ -7,6 +7,7 @@ from pathlib import Path
 
 MINI = Path(__file__).resolve().parent / "mini"
 
+
 def run_step(step, workspace):
     """Run one step in a fresh container. Return True if it passed."""
     print(f"\n--- {step['name']}", flush=True)
@@ -16,7 +17,9 @@ def run_step(step, workspace):
 
     passed = result.returncode == 0
     word = "PASS" if passed else f"FAIL (code {result.returncode})"
+    print(f"{word} in {seconds:.2f}s", flush=True)
     return passed
+
 
 def run_job(repo):
     """Download a repo and run the steps in its ci.toml."""
@@ -25,14 +28,14 @@ def run_job(repo):
             ["git", "clone", "--quiet", "--depth", "1", repo, workspace],
             check=True,
         )
-        config = tomllib.loads((Path(workspakce) / "ci.toml").read_text())
+        config = tomllib.loads((Path(workspace) / "ci.toml").read_text())
 
         for step in config["steps"]:
             if not run_step(step, workspace):
-                return False # stop at the first failure
-            return True
+                return False  # stop at the first failure
+        return True
 
-    
+
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         sys.exit("usage: sudo python3 runner.py <repo url>")
