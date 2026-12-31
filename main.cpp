@@ -23,8 +23,15 @@ bool write_file(const std::string& path, const std::string& value) {
 
 int main(int argc, char* argv[]) {
 
-    if (argc < 2) {
-        fprintf(stderr, "usage: %s <command> [args...]\n", argv[0]);
+    // Optional: -w <folder> shares a folder with the container as /work
+    const char* workspace = nullptr;
+    int cmd = 1;
+    if (argc > 2 && std::string(argv[1]) == "-w") {
+        workspace = argv[2];
+        cmd = 3;
+    }
+    if (argc <= cmd) {
+        fprintf(stderr, "usage: %s [-w folder] <command> [args...]\n", argv[0]);
         return 1;
     }
     
@@ -110,6 +117,19 @@ int main(int argc, char* argv[]) {
         perror("mount overlay");
         return 1;
     }
+
+    // Share the workspace, so files made in one step reach the next
+    if (workspace) {
+        if (mkdir("/mnt/root/work", 0755) == -1) {
+            perror("mkdir work");
+            return 1;
+        }
+        if (mount(workspace, "/mnt/root/work", nullptr, MS_BIND, nullptr) == -1) {
+            perror("mount workspace");
+            return 1;
+        }
+    }
+    
     if (chdir(root) == -1) {
         perror("chdir root");
         return 1;
@@ -124,7 +144,7 @@ int main(int argc, char* argv[]) {
         perror ("umount old root");
         return 1;
     }
-    if (chdir("/") == -1) {
+    if (chdir(workspace ? "/work" : "/") == -1) {
         perror("chdir /");
         return 1;
     }
@@ -136,7 +156,7 @@ int main(int argc, char* argv[]) {
     }
 
     // Replace this program with a shell
-    execvp(argv[1], &argv[1]);
+    execvp(argv[cmd], &argv[cmd]);    
     perror("execvp");
     return 127;
 }
