@@ -37,6 +37,18 @@ def run(repo, commit):
     status = "passed" if result.returncode == 0 else "failed"
     return status, result.stdout.replace("\x00", "")
 
+def set_status(repo, commit, state, text):
+    """Show a check mark, X or yellow dot on the commit."""
+    name = repo.removeprefix("https://github.com/").removesuffix(".git")
+    result = subprocess.run(
+        ["gh", "api", f"repos/{name}/statuses/{commit}", "--silent",
+         "-f", f"state={state}",
+         "-f", "context=mini-ci",
+         "-f", f"description={text}"]
+    )
+    if result.returncode != 0:
+        print("could not update GitHub", flush=True)
+
 
 def main():
     with psycopg.connect(DB, autocommit=True) as db:
@@ -52,12 +64,15 @@ def main():
 
             job_id, repo, commit = job
             print(f"job {job_id}: running {commit[:7]}", flush=True)
+            set_status(repo, commit, "pending", "build Running")
             status, log = run(repo, commit)
             db.execute(
                 "UPDATE jobs SET status = %s, log = %s, finished_at = now() "
                 "WHERE id = %s",
                 (status, log, job_id),
             )
+            state = "success" if status == "passed" else "failure"
+            set_status(repo, commit, state, f"build {status}")
             print(f"job {job_id}: {status}", flush=True)
 
 
