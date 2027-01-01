@@ -21,13 +21,16 @@ def run_step(step, workspace):
     return passed
 
 
-def run_job(repo):
+def run_job(repo, commit=None):
     """Download a repo and run the steps in its ci.toml."""
     with tempfile.TemporaryDirectory(prefix="mini-ci-") as workspace:
-        subprocess.run(
-            ["git", "clone", "--quiet", "--depth", "1", repo, workspace],
-            check=True,
-        )
+        subprocess.run(["git", "clone", "--quiet", repo, workspace], check=True)
+        if commit:
+            subprocess.run(
+                ["git", "-C", workspace, "checkout", "--quiet", commit], check=True
+            )
+
+        
         config = tomllib.loads((Path(workspace) / "ci.toml").read_text())
 
         for step in config["steps"]:
@@ -37,8 +40,8 @@ def run_job(repo):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        sys.exit("usage: sudo python3 runner.py <repo url>")
-    ok = run_job(sys.argv[1])
+    if len(sys.argv) not in (2, 3):
+        sys.exit("usage: sudo python3 runner.py <repo url> [commit]")
+    ok = run_job(*sys.argv[1:])
     print("\nBUILD PASSED" if ok else "\nBUILD FAILED")
     sys.exit(0 if ok else 1)
