@@ -4,7 +4,7 @@ run = "test -f main.cpp && wc -l main.cpp"
 
 [[steps]]
 name = "Hostname is isolated"
-run = 'test "$(hostname)" = wrong'
+run = 'test "$(hostname)" = container'
 
 [[steps]]
 name = "Only our processes are visible"
