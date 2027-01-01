@@ -50,7 +50,7 @@ int main(int argc, char* argv[]) {
         perror("mkdir cgroup");
         return 1;
     }
-    if (!write_file(cg + "/memory.max", "128M") || 
+    if (!write_file(cg + "/memory.max", "512M") || 
         !write_file(cg + "/cpu.max", "50000 100000") ||
         !write_file(cg + "/pids.max", "64")) {
         rmdir(cg.c_str());

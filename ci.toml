@@ -1,6 +1,14 @@
 [[steps]]
-name = "Source code is here"
-run = "test -f main.cpp && wc -l main.cpp"
+name = "Compile mini"
+run = "g++ -Wall -Wextra -Werror -o mini main.cpp"
+
+[[steps]]
+name = "Compiled program runs"
+run = "./mini 2>&1 | grep usage"
+
+[[steps]]
+name = "Python files are valid"
+run = "python3 -m py_compile runner.py server.py worker.py"
 
 [[steps]]
 name = "Hostname is isolated"
